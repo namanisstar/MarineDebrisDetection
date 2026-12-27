@@ -21,20 +21,35 @@ MAX_IMAGE_WIDTH = 1280
 CLIP_DEBRIS_THRESHOLD = 0.50
 CLIP_BOX_BG_THRESHOLD = 0.65
 
-CLIP_OBJECT_PROMPTS = [
-    ("Plastic Bag", "a translucent white, blue, or clear plastic shopping bag or thin plastic sheet"),
-    ("Plastic Bottle", "a clear plastic water bottle with cap"),
-    ("Fishing Net / Rope", "a mesh fishing net or coiled hemp rope"),
-    ("Plastic Container / Cup", "a plastic cup, food container, jug, or bucket"),
-    ("Food Wrapper / Packaging", "a crinkly food wrapper, snack packet, or packaging"),
-    ("Styrofoam / Foam", "white styrofoam or foam cup"),
-    ("Can / Metal", "a cylindrical metal soda can, aluminum beverage can, or tin can"),
-    ("Glass Bottle", "a glass bottle or glass jar"),
-    ("Cardboard / Paper", "a cardboard box, drink carton, or paper cup"),
-    ("Rubber / Footwear", "a flip flop, shoe, tire, or rubber glove"),
-    ("E-Waste / Electronics", "a black electrical plug, power adapter, charger with cable cord, battery, or electronic waste"),
-    ("Plastic Lighter", "a disposable red, colored, or plastic cigarette lighter"),
-]
+CLIP_MATERIAL_GROUPS = {
+    "Plastic": [
+        "a crumpled plastic shopping bag or grocery bag",
+        "a clear PET plastic water bottle, beverage bottle, or crushed plastic bottle",
+        "a plastic cup, food container, jug, or bucket",
+        "a crinkly food wrapper, snack packet, or packaging",
+        "white styrofoam or foam cup",
+        "a disposable red, colored, or plastic cigarette lighter",
+    ],
+    "Metal": [
+        "a cylindrical metal soda can, aluminum beverage can, or tin can",
+        "a rusted metal barrel, aerosol can, or scrap metal",
+    ],
+    "Glass": [
+        "a glass bottle or glass jar",
+    ],
+    "Fishing Gear": [
+        "a mesh fishing net or coiled hemp rope",
+    ],
+    "E-Waste": [
+        "a black electrical plug, power adapter, charger with cable cord, battery, or electronic waste",
+    ],
+    "Rubber / Footwear": [
+        "a flip flop, shoe, tire, or rubber glove",
+    ],
+    "Paper / Wood / Cloth": [
+        "a cardboard box, drink carton, paper cup, wooden plank, or cloth",
+    ],
+}
 
 CLIP_BOX_BG_PROMPTS = [
     "empty dark blue ocean water or blurry underwater background with no object",
@@ -89,8 +104,11 @@ CLIP_SCENE_GROUPS = {
         "plastic bottles, cans, wrappers, lighters, and trash scattered on dry beach sand or ground",
         "littered shoreline or sand covered in discarded plastic packaging and garbage",
     ],
-    "clean_non_debris": [
+    "wildlife_animal": [
         "a close-up photo of a bird, parrot, animal, or wildlife with no trash",
+        "a marine animal, fish, turtle, or pet with no garbage",
+    ],
+    "clean_non_debris": [
         "clean ocean water, waves, or beach with no plastic or garbage",
         "a person, vehicle, building, or everyday object with no litter",
         "empty flat seabed side-scan sonar with no objects or wrecks",
@@ -102,6 +120,7 @@ SCENE_LABELS = {
     "underwater_debris": "Underwater Marine Debris",
     "coastal_surface_debris": "Surface / Coastal Debris",
     "beach_dry_litter": "Beach / Shoreline Litter",
+    "wildlife_animal": "Wildlife / Animal (No Debris)",
     "clean_non_debris": "Clean / Non-Debris Scene",
 }
 

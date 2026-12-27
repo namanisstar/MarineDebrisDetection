@@ -15,7 +15,7 @@ from .config import (
     CLIP_BOX_BG_PROMPTS,
     CLIP_BOX_BG_THRESHOLD,
     CLIP_DEBRIS_THRESHOLD,
-    CLIP_OBJECT_PROMPTS,
+    CLIP_MATERIAL_GROUPS,
     CLIP_SCENE_GROUPS,
     CLIP_SONAR_BG_PROMPTS,
     CLIP_SONAR_OBJECT_PROMPTS,
@@ -76,10 +76,16 @@ def load_clip_verifier(device: str | None = None) -> dict[str, Any] | None:
             idx += len(prompts)
 
         tokens = clip.tokenize(flat_prompts).to(dev)
-        box_labels = [lbl for lbl, _ in CLIP_OBJECT_PROMPTS]
-        box_prompts = [p for _, p in CLIP_OBJECT_PROMPTS] + CLIP_BOX_BG_PROMPTS
-        box_tokens = clip.tokenize(box_prompts).to(dev)
-        box_wildlife_prompts = box_prompts + CLIP_WILDLIFE_PROMPTS
+        box_prompts: list[str] = []
+        box_group_slices: dict[str, tuple[int, int]] = {}
+        b_idx = 0
+        for group_name, sub_prompts in CLIP_MATERIAL_GROUPS.items():
+            box_group_slices[group_name] = (b_idx, b_idx + len(sub_prompts))
+            box_prompts.extend(sub_prompts)
+            b_idx += len(sub_prompts)
+        box_bg_prompts = box_prompts + CLIP_BOX_BG_PROMPTS
+        box_tokens = clip.tokenize(box_bg_prompts).to(dev)
+        box_wildlife_prompts = box_bg_prompts + CLIP_WILDLIFE_PROMPTS
         box_wildlife_tokens = clip.tokenize(box_wildlife_prompts).to(dev)
         sonar_labels = [lbl for lbl, _ in CLIP_SONAR_OBJECT_PROMPTS]
         sonar_prompts = [p for _, p in CLIP_SONAR_OBJECT_PROMPTS] + CLIP_SONAR_BG_PROMPTS
@@ -100,8 +106,8 @@ def load_clip_verifier(device: str | None = None) -> dict[str, Any] | None:
             "group_slices": group_slices,
             "box_text_feats": box_text_feats,
             "box_wildlife_text_feats": box_wildlife_text_feats,
-            "box_labels": box_labels,
-            "num_box_obj": len(box_labels),
+            "box_group_slices": box_group_slices,
+            "num_box_obj": len(box_prompts),
             "sonar_text_feats": sonar_text_feats,
             "sonar_labels": sonar_labels,
             "num_sonar_obj": len(sonar_labels),
@@ -133,11 +139,17 @@ def analyze_scene(
         for group_key, (start, end) in clip_verifier["group_slices"].items():
             scores[group_key] = round(float(probs[start:end].sum()), 4)
 
-        debris_keys = [k for k in scores if k != "clean_non_debris"]
+        non_debris_keys = {"clean_non_debris", "wildlife_animal"}
+        debris_keys = [k for k in scores if k not in non_debris_keys]
         debris_prob = round(min(1.0, sum(scores[k] for k in debris_keys)), 4)
 
         if debris_prob < CLIP_DEBRIS_THRESHOLD or not debris_keys:
-            scene_key = "clean_non_debris"
+            present_non_debris = [k for k in non_debris_keys if k in scores]
+            scene_key = (
+                max(present_non_debris, key=lambda k: scores[k])
+                if present_non_debris
+                else "clean_non_debris"
+            )
         else:
             scene_key = max(debris_keys, key=lambda k: scores[k])
 
@@ -175,9 +187,12 @@ def classify_and_filter_boxes(
 
         h, w = img_bgr.shape[:2]
         crops = []
-        pad_ratio = 0.15 if is_sonar else 0.04
         for x1, y1, x2, y2, _, _ in boxes:
             bw, bh = max(1, x2 - x1), max(1, y2 - y1)
+            if is_sonar:
+                pad_ratio = 0.15
+            else:
+                pad_ratio = 0.20 if max(bw, bh) < 120 else 0.08
             px, py = int(bw * pad_ratio), int(bh * pad_ratio)
             cx1, cy1 = max(0, x1 - px), max(0, y1 - py)
             cx2, cy2 = min(w, x2 + px), min(h, y2 + py)
@@ -186,18 +201,19 @@ def classify_and_filter_boxes(
             crop_rgb = cv2.cvtColor(img_bgr[cy1:cy2, cx1:cx2], cv2.COLOR_BGR2RGB)
             crops.append(clip_verifier["preprocess"](Image.fromarray(crop_rgb)))
 
-        if is_sonar and "sonar_text_feats" in clip_verifier:
+        use_sonar = is_sonar and "sonar_text_feats" in clip_verifier
+        if use_sonar:
             feats_table = clip_verifier["sonar_text_feats"]
             num_obj = clip_verifier["num_sonar_obj"]
-            obj_labels = clip_verifier["sonar_labels"]
+            sonar_labels = clip_verifier["sonar_labels"]
         elif reject_wildlife and "box_wildlife_text_feats" in clip_verifier:
             feats_table = clip_verifier["box_wildlife_text_feats"]
             num_obj = clip_verifier["num_box_obj"]
-            obj_labels = clip_verifier["box_labels"]
+            group_slices = clip_verifier["box_group_slices"]
         else:
             feats_table = clip_verifier["box_text_feats"]
             num_obj = clip_verifier["num_box_obj"]
-            obj_labels = clip_verifier["box_labels"]
+            group_slices = clip_verifier["box_group_slices"]
 
         device = clip_verifier["device"]
         batch = torch.stack(crops).to(device)
@@ -209,16 +225,21 @@ def classify_and_filter_boxes(
         kept: list[tuple[int, int, int, int, float, str]] = []
         for (x1, y1, x2, y2, conf, _), probs in zip(boxes, all_probs):
             bg_prob = float(probs[num_obj:].sum())
-            if is_sonar:
+            if use_sonar:
                 if (bg_prob >= bg_threshold and conf < 0.25) or bg_prob >= 0.70:
                     continue
-            elif reject_wildlife:
-                if bg_prob >= 0.45:
+                best_idx = int(probs[:num_obj].argmax())
+                kept.append((x1, y1, x2, y2, conf, sonar_labels[best_idx]))
+            else:
+                if reject_wildlife and bg_prob >= 0.30:
                     continue
-            elif bg_prob >= bg_threshold and conf < 0.50:
-                continue
-            best_idx = int(probs[:num_obj].argmax())
-            kept.append((x1, y1, x2, y2, conf, obj_labels[best_idx]))
+                if not reject_wildlife and bg_prob >= bg_threshold and conf < 0.50:
+                    continue
+                best_group = max(
+                    group_slices.items(),
+                    key=lambda item: float(probs[item[1][0] : item[1][1]].sum()),
+                )[0]
+                kept.append((x1, y1, x2, y2, conf, best_group))
         return kept
     except Exception:
         return boxes
@@ -233,6 +254,8 @@ def select_model_route(scene_info: dict[str, Any] | None) -> tuple[list[str], st
         return (["fathomnet", "yoloe", "base"], "Default marine debris detector")
 
     scene_key = scene_info.get("scene_key", "")
+    if scene_key == "wildlife_animal":
+        return ([], "Rejected as wildlife/animal (no debris) by CLIP ViT-B/32")
     if scene_key == "clean_non_debris":
         return ([], "Rejected as non-debris scene by CLIP ViT-B/32")
     if scene_key == "side_scan_sonar":

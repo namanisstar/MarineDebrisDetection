@@ -244,6 +244,9 @@ class TestDynamicRouting(unittest.TestCase):
         keys, _ = select_model_route({"scene_key": "clean_non_debris", "debris_prob": 0.0})
         self.assertEqual(keys, [])
 
+        keys, _ = select_model_route({"scene_key": "wildlife_animal", "debris_prob": 0.0})
+        self.assertEqual(keys, [])
+
         keys, _ = select_model_route({"scene_key": "side_scan_sonar", "debris_prob": 0.99})
         self.assertEqual(keys, ["sonar_yoloe"])
 

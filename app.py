@@ -381,7 +381,7 @@ def _render_verdict_card(res: dict) -> None:
             f"Found <strong>{verdict['total_count']}</strong> debris item(s) in "
             f"<code>{source_esc}</code> &bull; Severity: <strong>{html.escape(verdict['severity'])}</strong> "
             f"&bull; Coverage: <strong>{verdict['coverage_percent']:.2f}%</strong> "
-            f"&bull; Top Type: <strong>{top_type}</strong>"
+            f"&bull; Top Category: <strong>{top_type}</strong>"
         )
     else:
         card_cls = "clean"
@@ -467,7 +467,7 @@ def _render_location_tab(res: dict, exif_coords: tuple[float, float] | None) -> 
         f'<div class="loc-grid">'
         f'<div><div class="loc-label">Coordinates</div><div class="loc-value">{html.escape(coords_text)}</div></div>'
         f'<div><div class="loc-label">GPS Source</div><div class="loc-value">Image EXIF Metadata</div></div>'
-        f'<div><div class="loc-label">Top Debris Type</div><div class="loc-value">{html.escape(top_type_display)}</div></div>'
+        f'<div><div class="loc-label">Top Category</div><div class="loc-value">{html.escape(top_type_display)}</div></div>'
         f"</div>"
         f'<a class="loc-link" href="{html.escape(direct_url)}" target="_blank" rel="noopener noreferrer">'
         f"Open in Google Maps &rarr;</a></div>",
@@ -559,7 +559,7 @@ def main() -> None:
     with opt2:
         auto_scan = st.checkbox("Auto-scan on upload", value=True)
     with opt3:
-        show_labels = st.checkbox("Show object labels & confidence", value=True)
+        show_labels = st.checkbox("Show category labels & confidence", value=True)
     with opt4:
         save_to_history = st.checkbox("Save scan to history", value=True)
 
@@ -609,7 +609,7 @@ def main() -> None:
         m1.metric("Status", "Debris" if verdict["has_debris"] else "Clean")
         m2.metric("Items Detected", verdict["total_count"])
         m3.metric("Coverage (%)", f"{verdict['coverage_percent']:.2f}%")
-        m4.metric("Top Debris Type", verdict.get("top_type", "None"))
+        m4.metric("Top Category", verdict.get("top_type", "None"))
 
         tab_vis, tab_loc, tab_report = st.tabs(
             ["Visual Inspection", "Survey Location", "Detailed Report"]
@@ -631,7 +631,7 @@ def main() -> None:
             )
             st.image(
                 annotated_rgb,
-                caption="Detected Marine Debris (labeled by object type)",
+                caption="Detected Marine Debris (grouped by material / waste category)",
                 use_container_width=True,
             )
             st.download_button(
@@ -646,14 +646,14 @@ def main() -> None:
 
         with tab_report:
             if verdict["type_summary"]:
-                st.subheader("Debris Type Breakdown")
+                st.subheader("Debris Category Breakdown")
                 st.table(verdict["type_summary"])
 
                 st.subheader("Detected Items")
                 item_rows = [
                     {
                         "ID": f"#{r['id']}",
-                        "Object Type": r["label"],
+                        "Category": r["label"],
                         "Confidence (%)": r["conf"],
                         "Area (px)": r["area"],
                     }
