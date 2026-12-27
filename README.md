@@ -1,6 +1,16 @@
 # Marine Debris Detection System
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://share.streamlit.io/deploy?repository=namanisstar/MarineDebrisDetection&branch=main&mainModule=app.py)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/namanisstar/MarineDebrisDetection?quickstart=1)
+
 A single-page computer-vision web application built with **Streamlit**, **OpenCV**, **CLIP ViT-B/32**, and **Ultralytics YOLO/YOLOE/YOLO-World** to detect whether an uploaded coastal, underwater, or side-scan sonar image contains marine debris, classify each detected item by object type, map EXIF GPS-tagged survey locations, and persist scan history in SQLite.
+
+## Run Directly from GitHub
+
+- **Live Public Link (Streamlit Community Cloud):** Click **Open in Streamlit** above (or go to [share.streamlit.io](https://share.streamlit.io), pick `namanisstar/MarineDebrisDetection`, branch `main`, file `app.py`, and click **Deploy**).
+- **1-Click Cloud Browser App (GitHub Codespaces):** Click **Open in GitHub Codespaces** above (or **Code → Codespaces → Create codespace on main**). It automatically installs dependencies and launches the app on port `8501`.
+
+> **Note:** Model weights (`FathomNet/trash-detector`, `YOLOE-11s`, `YOLO-World v2`, and `CLIP ViT-B/32`) are excluded from Git because of GitHub's 100 MB file limit and **download automatically on first launch**.
 
 ## Key Features
 
@@ -17,22 +27,24 @@ A single-page computer-vision web application built with **Streamlit**, **OpenCV
 
 ```text
 MarineDebrisDetection/
+├── .devcontainer/
+│   └── devcontainer.json    # 1-click GitHub Codespaces setup
 ├── app.py                   # Single-page Streamlit entry point
-├── requirements.txt         # Python dependencies
+├── requirements.txt         # Cloud-ready dependencies (headless OpenCV + CLIP)
 ├── README.md
 ├── .gitignore
 ├── src/
 │   └── marine_debris/
 │       ├── __init__.py      # Package exports (v2.0.0)
-│       ├── config.py        # Paths, prompts, thresholds, and class lists
-│       ├── detector.py      # CLIP scene router, dynamic model loading, tiled inference, NMS
+│       ├── config.py        # Paths, URLs, prompts, thresholds, and class lists
+│       ├── detector.py      # CLIP scene router, auto-downloading models, tiled inference, NMS
 │       ├── analysis.py      # Coverage %, severity, object-type breakdown, verdict, CSV
 │       ├── visualization.py # Color-coded object boxes, pill labels, PNG encoding
 │       ├── location.py      # EXIF GPS extraction, coordinate parsing, map URLs
 │       └── database.py      # SQLite scan history persistence
 ├── scripts/
 │   └── train_model.py       # CLI script to fine-tune YOLOv8 on a custom dataset
-├── models/                  # Model weights (.pt files, gitignored)
+├── models/                  # Model weights (.pt files, gitignored, auto-downloaded)
 ├── sample_images/           # Example ocean/plastic photos for testing
 ├── data/                    # SQLite scan history database (gitignored)
 ├── tests/
@@ -40,26 +52,16 @@ MarineDebrisDetection/
 └── archive/                 # Legacy scripts from earlier prototypes
 ```
 
-## Quick Start
+## Run Locally
 
-1. **Install dependencies:**
-   ```powershell
-   pip install -r requirements.txt
-   pip install "https://github.com/ultralytics/CLIP/archive/refs/heads/main.zip"
-   ```
+```powershell
+git clone https://github.com/namanisstar/MarineDebrisDetection.git
+cd MarineDebrisDetection
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-2. **Download model weights into `models/`:**
-   - Download MBARI's `FathomNet/trash-detector` (`trash_mbari_09072023_640imgsz_50epochs_yolov8.pt`):
-     ```powershell
-     python -c "import urllib.request; urllib.request.urlretrieve('https://huggingface.co/FathomNet/trash-detector/resolve/main/trash_mbari_09072023_640imgsz_50epochs_yolov8.pt', 'models/trash_mbari_09072023_640imgsz_50epochs_yolov8.pt')"
-     ```
-   - Place `yoloe-11s-seg-pf.pt`, `yolov8m-worldv2.pt`, and `yolov8n.pt` in `models/` (Ultralytics auto-downloads them if missing).
-
-3. **Run the Streamlit app:**
-   ```powershell
-   streamlit run app.py
-   ```
-   Open [http://localhost:8501](http://localhost:8501) in your browser.
+Open [http://localhost:8501](http://localhost:8501) in your browser. Model weights download automatically on the first scan.
 
 ## Training a Custom Model
 

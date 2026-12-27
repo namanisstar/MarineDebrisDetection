@@ -9,6 +9,10 @@ DATA_DIR = PROJECT_ROOT / "data"
 DB_PATH = DATA_DIR / "marine_debris.db"
 CUSTOM_MODEL_PATH = MODELS_DIR / "marine_debris_model.pt"
 FATHOMNET_MODEL_PATH = MODELS_DIR / "trash_mbari_09072023_640imgsz_50epochs_yolov8.pt"
+FATHOMNET_MODEL_URL = (
+    "https://huggingface.co/FathomNet/trash-detector/resolve/main/"
+    "trash_mbari_09072023_640imgsz_50epochs_yolov8.pt"
+)
 FATHOMNET_DEBRIS_CLASSES = {"trash"}
 
 DEFAULT_CONF_THRESH = 0.25

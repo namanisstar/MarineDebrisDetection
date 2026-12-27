@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from .config import (
     DEFAULT_CONF_THRESH,
     FATHOMNET_DEBRIS_CLASSES,
     FATHOMNET_MODEL_PATH,
+    FATHOMNET_MODEL_URL,
     MODELS_DIR,
     SCENE_LABELS,
     SKIP_BG_WORDS,
@@ -273,8 +275,26 @@ def _configure_world_classes(
     return bg_ids
 
 
+def _ensure_file_downloaded(dest: Path, url: str) -> Path | None:
+    """Download a model weight file atomically if it does not exist locally."""
+    if dest.exists():
+        return dest.resolve()
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        urllib.request.urlretrieve(url, tmp)
+        if tmp.stat().st_size < 1_000_000:
+            tmp.unlink(missing_ok=True)
+            return None
+        tmp.replace(dest)
+        return dest.resolve()
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        return None
+
+
 def load_named_model(model_key: str, device: str | None = None) -> dict[str, Any]:
-    """Load one of the unique, distinct detector models by key."""
+    """Load one of the unique, distinct detector models by key (auto-downloading if needed)."""
     from ultralytics import YOLO
 
     dev = device or _get_device()
@@ -289,60 +309,61 @@ def load_named_model(model_key: str, device: str | None = None) -> dict[str, Any
             "bg_ids": set(),
         }
 
-    if model_key == "fathomnet" and FATHOMNET_MODEL_PATH.exists():
-        fp = FATHOMNET_MODEL_PATH.resolve()
+    if model_key == "fathomnet":
+        fp = _ensure_file_downloaded(FATHOMNET_MODEL_PATH, FATHOMNET_MODEL_URL)
+        if fp is not None:
+            return {
+                "model": YOLO(str(fp)),
+                "mode": "fathomnet",
+                "model_name": "FathomNet/trash-detector (YOLOv8x)",
+                "device": dev,
+                "bg_ids": set(),
+            }
+
+    if model_key == "sonar_yoloe":
+        yoloe_path = (MODELS_DIR / "yoloe-11s-seg-pf.pt").resolve()
+        from ultralytics import YOLOE
+
+        model_arg = str(yoloe_path) if yoloe_path.exists() else "yoloe-11s-seg-pf.pt"
         return {
-            "model": YOLO(str(fp)),
-            "mode": "fathomnet",
-            "model_name": "FathomNet/trash-detector (YOLOv8x)",
+            "model": YOLOE(model_arg),
+            "mode": "sonar",
+            "model_name": "YOLOE-11s (Side-Scan Sonar)",
             "device": dev,
             "bg_ids": set(),
         }
 
-    if model_key == "sonar_yoloe":
-        yoloe_path = (MODELS_DIR / "yoloe-11s-seg-pf.pt").resolve()
-        if yoloe_path.exists():
-            from ultralytics import YOLOE
-
-            return {
-                "model": YOLOE(str(yoloe_path)),
-                "mode": "sonar",
-                "model_name": "YOLOE-11s (Side-Scan Sonar)",
-                "device": dev,
-                "bg_ids": set(),
-            }
-
     if model_key == "yoloe":
         yoloe_path = (MODELS_DIR / "yoloe-11s-seg-pf.pt").resolve()
-        if yoloe_path.exists():
-            from ultralytics import YOLOE
+        from ultralytics import YOLOE
 
-            return {
-                "model": YOLOE(str(yoloe_path)),
-                "mode": "pf",
-                "model_name": "YOLOE-11s Prompt-Free",
-                "device": dev,
-                "bg_ids": set(),
-            }
+        model_arg = str(yoloe_path) if yoloe_path.exists() else "yoloe-11s-seg-pf.pt"
+        return {
+            "model": YOLOE(model_arg),
+            "mode": "pf",
+            "model_name": "YOLOE-11s Prompt-Free",
+            "device": dev,
+            "bg_ids": set(),
+        }
 
-    if model_key == "world":
+    if model_key == "world" and _has_clip():
         world_path = (MODELS_DIR / "yolov8m-worldv2.pt").resolve()
-        if world_path.exists() and _has_clip():
-            from ultralytics import YOLOWorld
+        from ultralytics import YOLOWorld
 
-            model = YOLOWorld(str(world_path))
-            bg_ids = _configure_world_classes(
-                model,
-                debris_classes=WORLD_DEBRIS_CLASSES,
-                bg_classes=WORLD_BG_CLASSES,
-            )
-            return {
-                "model": model,
-                "mode": "world",
-                "model_name": "YOLO-World v2 (yolov8m)",
-                "device": dev,
-                "bg_ids": bg_ids,
-            }
+        model_arg = str(world_path) if world_path.exists() else "yolov8m-worldv2.pt"
+        model = YOLOWorld(model_arg)
+        bg_ids = _configure_world_classes(
+            model,
+            debris_classes=WORLD_DEBRIS_CLASSES,
+            bg_classes=WORLD_BG_CLASSES,
+        )
+        return {
+            "model": model,
+            "mode": "world",
+            "model_name": "YOLO-World v2 (yolov8m)",
+            "device": dev,
+            "bg_ids": bg_ids,
+        }
 
     fallback = (MODELS_DIR / "yolov8n.pt").resolve()
     model_arg = str(fallback) if fallback.exists() else "yolov8n.pt"
