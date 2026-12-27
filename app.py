@@ -34,13 +34,14 @@ from marine_debris import (  # noqa: E402
     decode_image_bytes,
     draw_grid_and_boxes,
     encode_png_bytes,
-    extract_exif_gps,
+    extract_image_metadata,
     fetch_recent_scans,
     filter_and_merge,
     init_db,
     load_clip_verifier,
     load_named_model,
     map_sector,
+    reverse_geocode,
     run_detection,
     save_scan,
     select_model_route,
@@ -248,6 +249,11 @@ def get_detector_bundle(model_key: str):
     return load_named_model(model_key)
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def cached_reverse_geocode(lat: float, lon: float) -> str | None:
+    return reverse_geocode(lat, lon)
+
+
 def analyze_image_bytes(
     image_bytes: bytes,
     conf_thresh: float,
@@ -398,6 +404,20 @@ def _render_verdict_card(res: dict) -> None:
     pills = [
         f'<span class="meta-pill">Model: <strong>{model_name}</strong> ({mode_esc})</span>'
     ]
+    res_meta = res.get("img_meta") or {}
+    res_coords = res_meta.get("coords")
+    res_place = res.get("place_name")
+    if res_place and res_coords is not None:
+        loc_pill = f"{html.escape(str(res_place))} ({res_coords[0]:.4f}, {res_coords[1]:.4f})"
+        pills.append(f'<span class="meta-pill">Location: <strong>{loc_pill}</strong></span>')
+    elif res_coords is not None:
+        pills.append(
+            f'<span class="meta-pill">Location: <strong>{res_coords[0]:.5f}, {res_coords[1]:.5f}</strong></span>'
+        )
+    elif res_place:
+        pills.append(
+            f'<span class="meta-pill">Location: <strong>{html.escape(str(res_place))}</strong></span>'
+        )
     if scene_info is not None and scene_prob is not None:
         scene_lbl_esc = html.escape(str(scene_info["scene_label"]))
         pills.append(
@@ -433,25 +453,44 @@ def _render_verdict_card(res: dict) -> None:
     )
 
 
-def _render_location_tab(res: dict, exif_coords: tuple[float, float] | None) -> None:
-    if exif_coords is None:
+def _render_location_tab(res: dict) -> None:
+    meta = res.get("img_meta") or {}
+    coords = meta.get("coords")
+    place_name = res.get("place_name")
+    gps_source = meta.get("gps_source", "None")
+    alt_m = meta.get("altitude_m")
+    captured_at = meta.get("captured_at")
+    camera = meta.get("camera")
+    dimensions = meta.get("dimensions")
+    img_format = meta.get("format")
+
+    if coords is None and not place_name:
+        meta_items = []
+        if img_format:
+            meta_items.append(f'<div><div class="loc-label">Format</div><div class="loc-value">{html.escape(str(img_format))}</div></div>')
+        if dimensions:
+            meta_items.append(f'<div><div class="loc-label">Dimensions</div><div class="loc-value">{html.escape(str(dimensions))}</div></div>')
+        if camera:
+            meta_items.append(f'<div><div class="loc-label">Camera / Device</div><div class="loc-value">{html.escape(str(camera))}</div></div>')
+        if captured_at:
+            meta_items.append(f'<div><div class="loc-label">Captured At</div><div class="loc-value">{html.escape(str(captured_at))}</div></div>')
+        meta_grid = f'<div class="loc-grid" style="margin-top:0.8rem;">{"".join(meta_items)}</div>' if meta_items else ""
+
         st.markdown(
-            """
-            <div class="no-gps-card">
-                <div class="no-gps-title">No GPS metadata found in this image</div>
-                <p class="no-gps-desc">
-                    Survey location is extracted automatically from image EXIF metadata.
-                    Photos captured with location tagging enabled (such as from a smartphone or drone)
-                    will populate the coordinates and interactive survey map here automatically.
-                </p>
-            </div>
-            """,
+            f'<div class="no-gps-card">'
+            f'<div class="no-gps-title">No GPS / location metadata found in this image</div>'
+            f'<p class="no-gps-desc">'
+            f"Survey location is extracted automatically from EXIF GPS, XMP/drone GPS, and IPTC place tags. "
+            f"Note that web downloads, screenshots, and messaging apps (like WhatsApp) usually strip GPS metadata. "
+            f"Original photos from a smartphone or drone with location tagging enabled will populate the map automatically."
+            f"</p>{meta_grid}</div>",
             unsafe_allow_html=True,
         )
         return
 
-    lat, lon = exif_coords
-    coords_text = f"{lat:.6f}, {lon:.6f}"
+    coords_text = f"{coords[0]:.6f}, {coords[1]:.6f}" if coords is not None else "Not embedded"
+    map_query = f"{coords[0]:.6f}, {coords[1]:.6f}" if coords is not None else str(place_name)
+    display_place = str(place_name) if place_name else coords_text
     top_type_display = str(res["verdict"].get("top_type", "None"))
 
     map_style = st.radio(
@@ -460,25 +499,41 @@ def _render_location_tab(res: dict, exif_coords: tuple[float, float] | None) -> 
         horizontal=True,
     )
     map_layer = "h" if map_style == "Satellite Hybrid" else "m"
-    embed_url, direct_url = build_map_urls(coords_text, map_type=map_layer)
+    embed_url, direct_url = build_map_urls(map_query, map_type=map_layer)
+
+    card_fields = [
+        f'<div><div class="loc-label">Detected Place</div><div class="loc-value">{html.escape(display_place)}</div></div>',
+        f'<div><div class="loc-label">Coordinates</div><div class="loc-value">{html.escape(coords_text)}</div></div>',
+        f'<div><div class="loc-label">Metadata Source</div><div class="loc-value">{html.escape(str(gps_source))}</div></div>',
+        f'<div><div class="loc-label">Top Category</div><div class="loc-value">{html.escape(top_type_display)}</div></div>',
+    ]
+    if alt_m is not None:
+        card_fields.append(f'<div><div class="loc-label">Altitude</div><div class="loc-value">{alt_m:.1f} m</div></div>')
+    if captured_at:
+        card_fields.append(f'<div><div class="loc-label">Captured At</div><div class="loc-value">{html.escape(str(captured_at))}</div></div>')
+    if camera:
+        card_fields.append(f'<div><div class="loc-label">Camera / Device</div><div class="loc-value">{html.escape(str(camera))}</div></div>')
 
     st.markdown(
         f'<div class="location-card">'
-        f'<div class="loc-grid">'
-        f'<div><div class="loc-label">Coordinates</div><div class="loc-value">{html.escape(coords_text)}</div></div>'
-        f'<div><div class="loc-label">GPS Source</div><div class="loc-value">Image EXIF Metadata</div></div>'
-        f'<div><div class="loc-label">Top Category</div><div class="loc-value">{html.escape(top_type_display)}</div></div>'
-        f"</div>"
+        f'<div class="loc-grid">{"".join(card_fields)}</div>'
         f'<a class="loc-link" href="{html.escape(direct_url)}" target="_blank" rel="noopener noreferrer">'
         f"Open in Google Maps &rarr;</a></div>",
         unsafe_allow_html=True,
     )
 
-    pin_col, gmap_col = st.columns([1, 1.35])
-    with pin_col:
-        st.caption("Interactive Pin Map")
-        st.map(pd.DataFrame({"lat": [lat], "lon": [lon]}), zoom=13)
-    with gmap_col:
+    if coords is not None:
+        lat, lon = coords
+        pin_col, gmap_col = st.columns([1, 1.35])
+        with pin_col:
+            st.caption("Interactive Pin Map")
+            st.map(pd.DataFrame({"lat": [lat], "lon": [lon]}), zoom=13)
+        with gmap_col:
+            st.caption(f"Google Maps ({map_style})")
+            st.markdown('<div class="map-frame-wrap">', unsafe_allow_html=True)
+            components.iframe(embed_url, height=390)
+            st.markdown("</div>", unsafe_allow_html=True)
+    else:
         st.caption(f"Google Maps ({map_style})")
         st.markdown('<div class="map-frame-wrap">', unsafe_allow_html=True)
         components.iframe(embed_url, height=390)
@@ -526,16 +581,38 @@ def main() -> None:
 
     image_bytes: bytes | None = None
     image_source = ""
+    img_meta: dict = {}
     exif_coords: tuple[float, float] | None = None
+    place_name: str | None = None
     if uploaded_img is not None:
         image_bytes = uploaded_img.getvalue()
         image_source = uploaded_img.name
-        exif_coords = extract_exif_gps(image_bytes)
+        img_meta = extract_image_metadata(image_bytes)
+        exif_coords = img_meta.get("coords")
+        if exif_coords is not None:
+            place_name = (
+                cached_reverse_geocode(exif_coords[0], exif_coords[1])
+                or img_meta.get("place_hint")
+            )
+        else:
+            place_name = img_meta.get("place_hint")
 
-    if exif_coords is not None:
+    if exif_coords is not None and place_name:
         st.markdown(
-            f'<span class="exif-badge">GPS metadata detected: '
+            f'<span class="exif-badge">Detected Location: <strong>{html.escape(place_name)}</strong> '
+            f'({exif_coords[0]:.6f}, {exif_coords[1]:.6f})</span>',
+            unsafe_allow_html=True,
+        )
+    elif exif_coords is not None:
+        st.markdown(
+            f'<span class="exif-badge">GPS metadata detected ({html.escape(img_meta.get("gps_source", "EXIF GPS"))}): '
             f'<strong>{exif_coords[0]:.6f}, {exif_coords[1]:.6f}</strong></span>',
+            unsafe_allow_html=True,
+        )
+    elif place_name:
+        st.markdown(
+            f'<span class="exif-badge">Location metadata detected: '
+            f'<strong>{html.escape(place_name)}</strong></span>',
             unsafe_allow_html=True,
         )
 
@@ -583,15 +660,19 @@ def main() -> None:
                 )
             else:
                 result["source_name"] = image_source
-                result["exif_coords"] = exif_coords
+                result["img_meta"] = img_meta
+                result["place_name"] = place_name
                 st.session_state["result"] = result
                 st.session_state["last_scan_key"] = scan_key
                 if save_to_history:
-                    area_label = (
-                        f"{exif_coords[0]:.6f}, {exif_coords[1]:.6f}"
-                        if exif_coords is not None
-                        else "No GPS Metadata"
-                    )
+                    if place_name and exif_coords is not None:
+                        area_label = f"{place_name} ({exif_coords[0]:.5f}, {exif_coords[1]:.5f})"
+                    elif exif_coords is not None:
+                        area_label = f"{exif_coords[0]:.6f}, {exif_coords[1]:.6f}"
+                    elif place_name:
+                        area_label = place_name
+                    else:
+                        area_label = "No GPS Metadata"
                     save_scan(area_label, result["verdict"], result["records"])
     elif scan_clicked:
         st.warning("Please upload an image first.")
@@ -601,7 +682,6 @@ def main() -> None:
         res = st.session_state["result"]
         verdict = res["verdict"]
         hotspot = verdict["hotspot"]
-        res_exif = res.get("exif_coords")
 
         _render_verdict_card(res)
 
@@ -642,7 +722,7 @@ def main() -> None:
             )
 
         with tab_loc:
-            _render_location_tab(res, res_exif)
+            _render_location_tab(res)
 
         with tab_report:
             if verdict["type_summary"]:

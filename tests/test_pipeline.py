@@ -39,6 +39,7 @@ from marine_debris.detector import (  # noqa: E402
 from marine_debris.location import (  # noqa: E402
     build_map_urls,
     extract_exif_gps,
+    extract_image_metadata,
     parse_coordinates,
 )
 from marine_debris.visualization import (  # noqa: E402
@@ -227,6 +228,71 @@ class TestLocation(unittest.TestCase):
         Image.new("RGB", (32, 32), color=(10, 20, 30)).save(buf, format="PNG")
         self.assertIsNone(extract_exif_gps(buf.getvalue()))
         self.assertIsNone(extract_exif_gps(b""))
+
+    def test_extract_image_metadata_exif_gps_and_camera(self) -> None:
+        exif = Image.Exif()
+        exif[271] = "DJI"
+        exif[272] = "Mavic 3"
+        exif[306] = "2026:12:27 10:15:30"
+        exif[34853] = {
+            1: "N",
+            2: (12.0, 56.0, 31.2),
+            3: "E",
+            4: (74.0, 48.0, 4.32),
+            5: 0,
+            6: 45.5,
+        }
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 48), color=(0, 80, 140)).save(
+            buf, format="JPEG", exif=exif.tobytes()
+        )
+        meta = extract_image_metadata(buf.getvalue())
+        self.assertIsNotNone(meta["coords"])
+        self.assertAlmostEqual(meta["coords"][0], 12.942, places=3)
+        self.assertAlmostEqual(meta["coords"][1], 74.8012, places=3)
+        self.assertEqual(meta["gps_source"], "EXIF GPS")
+        self.assertAlmostEqual(meta["altitude_m"], 45.5, places=1)
+        self.assertEqual(meta["camera"], "DJI Mavic 3")
+        self.assertEqual(meta["captured_at"], "2026:12:27 10:15:30")
+        self.assertEqual(meta["dimensions"], "64 x 48")
+        self.assertEqual(meta["format"], "JPEG")
+
+    def test_extract_image_metadata_xmp_drone_gps_and_place(self) -> None:
+        xmp_drone = (
+            b'<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+            b'<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+            b'<rdf:Description drone-dji:GpsLatitude="-33.8688" '
+            b'drone-dji:GpsLongitude="151.2093" '
+            b'drone-dji:AbsoluteAltitude="12.4" />'
+            b"</rdf:RDF></x:xmpmeta>"
+        )
+        meta = extract_image_metadata(xmp_drone)
+        self.assertEqual(meta["coords"], (-33.8688, 151.2093))
+        self.assertEqual(meta["gps_source"], "XMP / Drone GPS")
+        self.assertAlmostEqual(meta["altitude_m"], 12.4, places=1)
+
+        xmp_place = (
+            b'<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+            b"<rdf:Description><photoshop:City>Mangalore</photoshop:City>"
+            b"<photoshop:Country>India</photoshop:Country></rdf:Description>"
+            b"</x:xmpmeta>"
+        )
+        meta_place = extract_image_metadata(xmp_place)
+        self.assertIsNone(meta_place["coords"])
+        self.assertEqual(meta_place["place_hint"], "Mangalore, India")
+        self.assertEqual(meta_place["gps_source"], "XMP Place Metadata")
+
+    def test_extract_image_metadata_xmp_exif_dms(self) -> None:
+        xmp_dms = (
+            b'<x:xmpmeta xmlns:x="adobe:ns:meta/">'
+            b'<rdf:Description exif:GPSLatitude="12,56.52N" exif:GPSLongitude="74,48.072E" />'
+            b"</x:xmpmeta>"
+        )
+        meta = extract_image_metadata(xmp_dms)
+        self.assertIsNotNone(meta["coords"])
+        self.assertAlmostEqual(meta["coords"][0], 12.942, places=3)
+        self.assertAlmostEqual(meta["coords"][1], 74.8012, places=3)
+        self.assertEqual(meta["gps_source"], "XMP / Drone GPS")
 
     def test_build_map_urls(self) -> None:
         embed_h, direct_h = build_map_urls("Panambur Beach, Mangalore", map_type="h")

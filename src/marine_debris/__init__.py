@@ -41,7 +41,13 @@ from .detector import (
     run_detection,
     select_model_route,
 )
-from .location import build_map_urls, extract_exif_gps, parse_coordinates
+from .location import (
+    build_map_urls,
+    extract_exif_gps,
+    extract_image_metadata,
+    parse_coordinates,
+    reverse_geocode,
+)
 from .visualization import draw_grid_and_boxes, encode_png_bytes, get_label_color
 
 __version__ = "2.0.0"
@@ -91,5 +97,7 @@ __all__ = [
     "clear_history",
     "parse_coordinates",
     "extract_exif_gps",
+    "extract_image_metadata",
+    "reverse_geocode",
     "build_map_urls",
 ]
