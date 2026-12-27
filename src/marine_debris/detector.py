@@ -604,6 +604,20 @@ def run_detection(
     )[0]
     extract_boxes(full_res, 0, 0, w, h, is_tile=False)
 
+    # Full-frame pass on CLAHE-enhanced image to catch faint translucent covers
+    if deep_scan and mode in ("fathomnet", "pf", "custom"):
+        enh_full_res = model.predict(
+            enh_bgr,
+            conf=effective_conf,
+            iou=pred_iou,
+            imgsz=640,
+            half=use_half,
+            agnostic_nms=pred_agnostic,
+            max_det=200,
+            verbose=False,
+        )[0]
+        extract_boxes(enh_full_res, 0, 0, w, h, is_tile=False)
+
     run_tiles = deep_scan and w >= 420 and h >= 320 and (mode != "sonar" or not found)
     if run_tiles:
         coords = make_tiles(w, h, n=2, overlap=0.18)

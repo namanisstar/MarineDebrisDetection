@@ -287,10 +287,14 @@ def analyze_image_bytes(
             clip_router, raw_img, primary_boxes, is_sonar=False, reject_wildlife=False
         )
         yoloe_bundle = get_detector_bundle("yoloe")
-        secondary_conf = max(conf_thresh, 0.35)
-        secondary_boxes = run_detection(
-            yoloe_bundle, raw_img, enh_img, secondary_conf, deep_scan
-        )
+        secondary_conf = max(conf_thresh, 0.20)
+        secondary_boxes = [
+            b
+            for b in run_detection(
+                yoloe_bundle, raw_img, enh_img, secondary_conf, deep_scan
+            )
+            if not (((b[2] - b[0]) * (b[3] - b[1])) < 1200 and b[4] < 0.35)
+        ]
         secondary_labeled = classify_and_filter_boxes(
             clip_router, raw_img, secondary_boxes, is_sonar=False, reject_wildlife=True
         )

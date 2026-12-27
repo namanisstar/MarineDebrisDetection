@@ -15,24 +15,24 @@ FATHOMNET_MODEL_URL = (
 )
 FATHOMNET_DEBRIS_CLASSES = {"trash"}
 
-DEFAULT_CONF_THRESH = 0.25
+DEFAULT_CONF_THRESH = 0.20
 MAX_IMAGE_WIDTH = 1280
 
 CLIP_DEBRIS_THRESHOLD = 0.50
 CLIP_BOX_BG_THRESHOLD = 0.65
 
 CLIP_OBJECT_PROMPTS = [
-    ("Plastic Bag", "a blue, white, or clear plastic shopping bag floating in water"),
-    ("Plastic Bottle", "a plastic water bottle or beverage bottle floating in water"),
-    ("Fishing Net / Rope", "a fishing net, tangled fishing line, rope, or nylon mesh"),
-    ("Plastic Container / Cup", "a plastic cup, container, jug, or bucket"),
-    ("Food Wrapper / Packaging", "a plastic food wrapper, snack bag, or packaging"),
-    ("Styrofoam / Foam", "styrofoam, foam cup, or white polystyrene block"),
-    ("Can / Metal", "a soda can, tin can, aluminum can, or metal debris"),
+    ("Plastic Bag", "a translucent white, blue, or clear plastic shopping bag or thin plastic sheet"),
+    ("Plastic Bottle", "a clear plastic water bottle with cap"),
+    ("Fishing Net / Rope", "a mesh fishing net or coiled hemp rope"),
+    ("Plastic Container / Cup", "a plastic cup, food container, jug, or bucket"),
+    ("Food Wrapper / Packaging", "a crinkly food wrapper, snack packet, or packaging"),
+    ("Styrofoam / Foam", "white styrofoam or foam cup"),
+    ("Can / Metal", "a cylindrical metal soda can, aluminum beverage can, or tin can"),
     ("Glass Bottle", "a glass bottle or glass jar"),
     ("Cardboard / Paper", "a cardboard box, drink carton, or paper cup"),
     ("Rubber / Footwear", "a flip flop, shoe, tire, or rubber glove"),
-    ("E-Waste / Electronics", "electronic waste, power plug, charger, electrical cable, battery, phone, or electronics"),
+    ("E-Waste / Electronics", "a black electrical plug, power adapter, charger with cable cord, battery, or electronic waste"),
     ("Plastic Lighter", "a disposable red, colored, or plastic cigarette lighter"),
 ]
 
