@@ -33,6 +33,7 @@ CLIP_OBJECT_PROMPTS = [
     ("Cardboard / Paper", "a cardboard box, drink carton, or paper cup"),
     ("Rubber / Footwear", "a flip flop, shoe, tire, or rubber glove"),
     ("E-Waste / Electronics", "electronic waste, power plug, charger, electrical cable, battery, phone, or electronics"),
+    ("Plastic Lighter", "a disposable red, colored, or plastic cigarette lighter"),
 ]
 
 CLIP_BOX_BG_PROMPTS = [
@@ -81,11 +82,11 @@ CLIP_SCENE_GROUPS = {
         "marine debris floating underwater in blue sea water",
     ],
     "coastal_surface_debris": [
-        "plastic bottles, bags, and litter floating on the ocean or river surface",
+        "plastic bottles, bags, lighters, and litter floating on the ocean or river surface",
         "coastal pollution, floating trash, and plastic waste on water",
     ],
     "beach_dry_litter": [
-        "plastic bottles, cans, wrappers, and trash scattered on dry beach sand or ground",
+        "plastic bottles, cans, wrappers, lighters, and trash scattered on dry beach sand or ground",
         "littered shoreline or sand covered in discarded plastic packaging and garbage",
     ],
     "clean_non_debris": [
@@ -119,6 +120,9 @@ WORLD_DEBRIS_CLASSES = [
     "cardboard box",
     "tire",
     "flip flop",
+    "plastic lighter",
+    "cigarette lighter",
+    "lighter",
     "electronic waste",
     "power plug",
     "charger",
@@ -214,6 +218,9 @@ TARGET_CLASSES = [
     "clothing",
     "face mask",
     "cigarette butt",
+    "plastic lighter",
+    "cigarette lighter",
+    "lighter",
     # General Catch-alls & E-Waste
     "electronic waste",
     "power plug",
