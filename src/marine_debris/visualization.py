@@ -38,7 +38,7 @@ def draw_grid_and_boxes(
     records: list[dict[str, Any]],
     hotspot: dict[str, Any] | None = None,
     show_labels: bool = True,
-    show_grid: bool = False,
+    show_grid: bool = True,
 ) -> np.ndarray:
     """Draw color-coded bounding boxes and crisp object-type pill labels. Returns RGB."""
     out = img_bgr.copy()
