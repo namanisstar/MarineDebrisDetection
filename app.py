@@ -290,19 +290,29 @@ def analyze_image_bytes(
             fathom_bundle, raw_img, enh_img, conf_thresh, deep_scan
         )
         primary_labeled = classify_and_filter_boxes(
-            clip_router, raw_img, primary_boxes, is_sonar=False, reject_wildlife=False
+            clip_router,
+            raw_img,
+            primary_boxes,
+            is_sonar=False,
+            reject_wildlife=False,
+            enh_bgr=enh_img,
         )
         yoloe_bundle = get_detector_bundle("yoloe")
-        secondary_conf = max(conf_thresh, 0.20)
+        secondary_conf = max(conf_thresh, 0.22)
         secondary_boxes = [
             b
             for b in run_detection(
                 yoloe_bundle, raw_img, enh_img, secondary_conf, deep_scan
             )
-            if not (((b[2] - b[0]) * (b[3] - b[1])) < 1200 and b[4] < 0.35)
+            if ((b[2] - b[0]) * (b[3] - b[1])) >= 1500
         ]
         secondary_labeled = classify_and_filter_boxes(
-            clip_router, raw_img, secondary_boxes, is_sonar=False, reject_wildlife=True
+            clip_router,
+            raw_img,
+            secondary_boxes,
+            is_sonar=False,
+            reject_wildlife=True,
+            enh_bgr=enh_img,
         )
         boxes = filter_and_merge(
             primary_labeled + secondary_labeled, iou_thresh=0.38
