@@ -23,31 +23,36 @@ CLIP_BOX_BG_THRESHOLD = 0.65
 
 CLIP_MATERIAL_GROUPS = {
     "Plastic": [
-        "a crumpled plastic shopping bag or grocery bag",
-        "a clear PET plastic water bottle, beverage bottle, or crushed plastic bottle",
-        "a plastic cup, food container, jug, or bucket",
-        "a crinkly food wrapper, snack packet, or packaging",
+        "a plastic shopping bag, grocery bag, or translucent plastic film floating in water",
+        "a clear, dirty, weathered, or algae-covered plastic water bottle with a screw cap",
+        "a crushed PET plastic beverage bottle or soda bottle floating underwater",
+        "a plastic cup, food container, jug, bucket, or snack food wrapper",
         "white styrofoam or foam cup",
         "a disposable red, colored, or plastic cigarette lighter",
     ],
+    "Rubber": [
+        "a black rubber car tire, vehicle tyre, rubber wheel, or sunken tire on seabed",
+        "a rubber flip flop, sandal, rubber boot, or shoe sole",
+        "a dark rubber hose, rubber mat, rubber gasket, or vulcanized rubber scrap",
+    ],
     "Metal": [
-        "a cylindrical metal soda can, aluminum beverage can, or tin can",
-        "a rusted metal barrel, aerosol can, or scrap metal",
+        "a cylindrical aluminum soda can, metallic beverage can, or tin can with a metal pull-tab top or bottom",
+        "a rusted steel drum, aerosol spray can, or metallic scrap sheet",
     ],
     "Glass": [
-        "a glass bottle or glass jar",
+        "a rigid glass bottle or glass jar",
     ],
     "Fishing Gear": [
-        "a mesh fishing net or coiled hemp rope",
+        "a tangled woven fishing net, mesh trap, or fishing line",
+        "a thick coiled hemp rope or braided marine rope",
     ],
     "E-Waste": [
-        "a black electrical plug, power adapter, charger with cable cord, battery, or electronic waste",
-    ],
-    "Rubber / Footwear": [
-        "a flip flop, shoe, tire, or rubber glove",
+        "a black electrical power plug, AC charger adapter, or insulated power cable",
+        "electronic waste, circuit board, battery, smartphone, or discarded electronics",
     ],
     "Paper / Wood / Cloth": [
-        "a cardboard box, drink carton, paper cup, wooden plank, or cloth",
+        "a wet cardboard box, paper drink carton, or wooden plank",
+        "discarded fabric, clothing, towel, or textile rag",
     ],
 }
 
@@ -95,6 +100,7 @@ CLIP_SCENE_GROUPS = {
     "underwater_debris": [
         "underwater plastic trash and garbage submerged in the ocean or seabed",
         "marine debris floating underwater in blue sea water",
+        "a sunken rubber car tire, tyre, or heavy rubber debris resting on a coral reef or seabed",
     ],
     "coastal_surface_debris": [
         "plastic bottles, bags, lighters, and litter floating on the ocean or river surface",
@@ -138,6 +144,13 @@ WORLD_DEBRIS_CLASSES = [
     "food packaging",
     "cardboard box",
     "tire",
+    "rubber tire",
+    "car tire",
+    "rubber tyre",
+    "rubber hose",
+    "rubber mat",
+    "rubber boot",
+    "rubber sandal",
     "flip flop",
     "plastic lighter",
     "cigarette lighter",
@@ -222,6 +235,13 @@ TARGET_CLASSES = [
     "broken glass",
     # Rubber & Footwear
     "tire",
+    "rubber tire",
+    "car tire",
+    "rubber tyre",
+    "rubber hose",
+    "rubber mat",
+    "rubber boot",
+    "rubber sandal",
     "flip flop",
     "shoe",
     "sandal",
