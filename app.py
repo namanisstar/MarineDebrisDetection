@@ -393,11 +393,17 @@ def _render_verdict_card(res: dict) -> None:
         card_cls = "debris"
         title = "DEBRIS DETECTED"
         top_type = html.escape(str(verdict.get("top_type", "Marine Debris")))
+        hotspot_part = (
+            f" &bull; Hotspot: <strong>Sector {html.escape(str(hotspot['sector']))} "
+            f"({html.escape(str(hotspot['zone']))})</strong>"
+            if hotspot
+            else ""
+        )
         summary = (
             f"Found <strong>{verdict['total_count']}</strong> debris item(s) in "
             f"<code>{source_esc}</code> &bull; Severity: <strong>{html.escape(verdict['severity'])}</strong> "
             f"&bull; Coverage: <strong>{verdict['coverage_percent']:.2f}%</strong> "
-            f"&bull; Top Category: <strong>{top_type}</strong>"
+            f"&bull; Top Category: <strong>{top_type}</strong>{hotspot_part}"
         )
     else:
         card_cls = "clean"
@@ -706,22 +712,31 @@ def main() -> None:
         )
 
         with tab_vis:
-            view_mode = st.radio(
-                "View Mode",
-                options=["Original", "Contrast Enhanced"],
-                horizontal=True,
-            )
+            vc1, vc2 = st.columns([1.4, 1], vertical_alignment="bottom")
+            with vc1:
+                view_mode = st.radio(
+                    "View Mode",
+                    options=["Original", "Contrast Enhanced"],
+                    horizontal=True,
+                )
+            with vc2:
+                show_grid = st.checkbox("Show 3x3 Hotspot Grid (A1–C3)", value=True)
             base_bgr = res["raw_bgr"] if view_mode == "Original" else res["enh_bgr"]
             annotated_rgb = draw_grid_and_boxes(
                 base_bgr,
                 res["records"],
                 hotspot,
                 show_labels=show_labels,
-                show_grid=False,
+                show_grid=show_grid,
+            )
+            img_caption = (
+                "3x3 Sector Grid (Red Highlight = Hotspot Sector)"
+                if show_grid
+                else "Detected Marine Debris (grouped by material / waste category)"
             )
             st.image(
                 annotated_rgb,
-                caption="Detected Marine Debris (grouped by material / waste category)",
+                caption=img_caption,
                 use_container_width=True,
             )
             st.download_button(
@@ -745,6 +760,8 @@ def main() -> None:
                         "ID": f"#{r['id']}",
                         "Category": r["label"],
                         "Confidence (%)": r["conf"],
+                        "Sector": r["sector"],
+                        "Zone": r["zone"],
                         "Area (px)": r["area"],
                     }
                     for r in res["records"]
