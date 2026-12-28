@@ -178,6 +178,7 @@ def classify_and_filter_boxes(
     bg_threshold: float = CLIP_BOX_BG_THRESHOLD,
     is_sonar: bool = False,
     reject_wildlife: bool = False,
+    enh_bgr: np.ndarray | None = None,
 ) -> list[tuple[int, int, int, int, float, str]]:
     """Filter out water/seabed/wildlife noise and label each box with its object type."""
     if clip_verifier is None or not boxes:
@@ -187,18 +188,23 @@ def classify_and_filter_boxes(
 
         h, w = img_bgr.shape[:2]
         crops = []
-        for x1, y1, x2, y2, _, _ in boxes:
+        for x1, y1, x2, y2, conf, _ in boxes:
             bw, bh = max(1, x2 - x1), max(1, y2 - y1)
             if is_sonar:
                 pad_ratio = 0.15
             else:
-                pad_ratio = 0.20 if max(bw, bh) < 120 else 0.08
+                pad_ratio = 0.22 if max(bw, bh) < 120 else 0.15
             px, py = int(bw * pad_ratio), int(bh * pad_ratio)
             cx1, cy1 = max(0, x1 - px), max(0, y1 - py)
             cx2, cy2 = min(w, x2 + px), min(h, y2 + py)
             if cx2 <= cx1 or cy2 <= cy1:
                 cx1, cy1, cx2, cy2 = 0, 0, w, h
-            crop_rgb = cv2.cvtColor(img_bgr[cy1:cy2, cx1:cx2], cv2.COLOR_BGR2RGB)
+            src_img = (
+                enh_bgr
+                if (enh_bgr is not None and not is_sonar and conf < 0.45)
+                else img_bgr
+            )
+            crop_rgb = cv2.cvtColor(src_img[cy1:cy2, cx1:cx2], cv2.COLOR_BGR2RGB)
             crops.append(clip_verifier["preprocess"](Image.fromarray(crop_rgb)))
 
         use_sonar = is_sonar and "sonar_text_feats" in clip_verifier
@@ -233,11 +239,11 @@ def classify_and_filter_boxes(
             else:
                 if reject_wildlife and bg_prob >= 0.30:
                     continue
-                if not reject_wildlife and bg_prob >= bg_threshold and conf < 0.50:
+                if not reject_wildlife and bg_prob >= 0.82 and conf < 0.30:
                     continue
                 best_group = max(
                     group_slices.items(),
-                    key=lambda item: float(probs[item[1][0] : item[1][1]].sum()),
+                    key=lambda item: float(probs[item[1][0] : item[1][1]].max()),
                 )[0]
                 kept.append((x1, y1, x2, y2, conf, best_group))
         return kept
@@ -464,7 +470,7 @@ def boost_contrast(img_bgr: np.ndarray) -> np.ndarray:
     """Enhance local contrast using CLAHE on the LAB lightness channel."""
     lab = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2LAB)
     l_ch, a_ch, b_ch = cv2.split(lab)
-    clahe = cv2.createCLAHE(clipLimit=2.4, tileGridSize=(8, 8))
+    clahe = cv2.createCLAHE(clipLimit=3.4, tileGridSize=(8, 8))
     return cv2.cvtColor(cv2.merge([clahe.apply(l_ch), a_ch, b_ch]), cv2.COLOR_LAB2BGR)
 
 
@@ -603,6 +609,8 @@ def run_detection(
             area = bw * bh
             if area < 40:
                 continue
+            if mode == "fathomnet" and area < 900 and conf < 0.65:
+                continue
             if mode == "sonar" and ((bh / float(h)) > 0.88 or (bw / float(w)) > 0.88):
                 continue
             if is_tile and (area / tile_area) > 0.72:
@@ -627,11 +635,13 @@ def run_detection(
     )[0]
     extract_boxes(full_res, 0, 0, w, h, is_tile=False)
 
+    faint_conf = min(effective_conf, 0.12) if mode == "fathomnet" else effective_conf
+
     # Full-frame pass on CLAHE-enhanced image to catch faint translucent covers
     if deep_scan and mode in ("fathomnet", "pf", "custom"):
         enh_full_res = model.predict(
             enh_bgr,
-            conf=effective_conf,
+            conf=faint_conf,
             iou=pred_iou,
             imgsz=640,
             half=use_half,
@@ -648,7 +658,7 @@ def run_detection(
         if crops:
             tile_results = model.predict(
                 crops,
-                conf=effective_conf,
+                conf=faint_conf,
                 iou=pred_iou,
                 imgsz=640,
                 half=use_half,
